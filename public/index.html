@@ -1,0 +1,174 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Team Task Manager</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="/styles.css">
+  </head>
+  <body>
+    <main id="authView" class="auth-shell">
+      <section class="auth-panel">
+        <div>
+          <p class="eyebrow">Team Task Manager</p>
+          <h1>Projects, people, and progress in one calm workspace.</h1>
+        </div>
+
+        <div class="auth-tabs" role="tablist" aria-label="Authentication mode">
+          <button class="tab is-active" id="loginTab" type="button">Login</button>
+          <button class="tab" id="signupTab" type="button">Signup</button>
+        </div>
+
+        <form id="authForm" class="stack">
+          <label id="nameField">
+            Name
+            <input id="nameInput" type="text" autocomplete="name" minlength="2">
+          </label>
+          <label>
+            Email
+            <input id="emailInput" type="email" autocomplete="email" required>
+          </label>
+          <label>
+            Password
+            <input id="passwordInput" type="password" autocomplete="current-password" minlength="6" required>
+          </label>
+          <label id="roleField">
+            Role
+            <select id="roleInput">
+              <option value="member">Member</option>
+              <option value="admin">Admin</option>
+            </select>
+          </label>
+          <button class="primary" type="submit" id="authSubmit">Login</button>
+          <p class="message" id="authMessage"></p>
+        </form>
+      </section>
+    </main>
+
+    <main id="appView" class="app-shell hidden">
+      <aside class="sidebar">
+        <div>
+          <p class="eyebrow">Workspace</p>
+          <h2>Team Tasks</h2>
+        </div>
+        <nav>
+          <button class="nav-item is-active" data-view="dashboard" type="button">Dashboard</button>
+          <button class="nav-item" data-view="projects" type="button">Projects</button>
+          <button class="nav-item" data-view="tasks" type="button">Tasks</button>
+        </nav>
+        <div class="user-card">
+          <strong id="currentUserName"></strong>
+          <span id="currentUserMeta"></span>
+          <button class="ghost" id="logoutButton" type="button">Logout</button>
+        </div>
+      </aside>
+
+      <section class="content">
+        <header class="topbar">
+          <div>
+            <p class="eyebrow" id="viewEyebrow">Dashboard</p>
+            <h1 id="viewTitle">Today at a glance</h1>
+          </div>
+          <button class="primary admin-only" id="quickTaskButton" type="button">New Task</button>
+        </header>
+
+        <section id="dashboardView" class="view-section">
+          <div class="metric-grid">
+            <article class="metric">
+              <span>Total tasks</span>
+              <strong id="metricTotal">0</strong>
+            </article>
+            <article class="metric">
+              <span>In progress</span>
+              <strong id="metricProgress">0</strong>
+            </article>
+            <article class="metric">
+              <span>Done</span>
+              <strong id="metricDone">0</strong>
+            </article>
+            <article class="metric danger">
+              <span>Overdue</span>
+              <strong id="metricOverdue">0</strong>
+            </article>
+          </div>
+
+          <div class="split">
+            <section>
+              <div class="section-title">
+                <h3>Project progress</h3>
+              </div>
+              <div id="progressList" class="progress-list"></div>
+            </section>
+            <section>
+              <div class="section-title">
+                <h3>Upcoming tasks</h3>
+              </div>
+              <div id="upcomingList" class="task-list compact"></div>
+            </section>
+          </div>
+        </section>
+
+        <section id="projectsView" class="view-section hidden">
+          <form id="projectForm" class="form-grid admin-only">
+            <label>
+              Project name
+              <input id="projectName" type="text" minlength="2" required>
+            </label>
+            <label>
+              Team members
+              <select id="projectMembers" multiple></select>
+            </label>
+            <label class="wide">
+              Description
+              <textarea id="projectDescription" rows="3"></textarea>
+            </label>
+            <button class="primary" type="submit">Create Project</button>
+          </form>
+          <div id="projectList" class="project-grid"></div>
+        </section>
+
+        <section id="tasksView" class="view-section hidden">
+          <form id="taskForm" class="form-grid admin-only">
+            <label>
+              Title
+              <input id="taskTitle" type="text" minlength="2" required>
+            </label>
+            <label>
+              Project
+              <select id="taskProject" required></select>
+            </label>
+            <label>
+              Assignee
+              <select id="taskAssignee" required></select>
+            </label>
+            <label>
+              Due date
+              <input id="taskDueDate" type="date" required>
+            </label>
+            <label>
+              Status
+              <select id="taskStatus">
+                <option value="todo">To do</option>
+                <option value="in_progress">In progress</option>
+                <option value="done">Done</option>
+              </select>
+            </label>
+            <label class="wide">
+              Description
+              <textarea id="taskDescription" rows="3"></textarea>
+            </label>
+            <button class="primary" type="submit">Create Task</button>
+          </form>
+          <div class="board" id="taskBoard"></div>
+        </section>
+
+        <p class="message" id="appMessage"></p>
+      </section>
+    </main>
+
+    <script src="/app.js"></script>
+  </body>
+</html>
