@@ -15,13 +15,17 @@ const jwtSecret = process.env.JWT_SECRET || "dev-secret-change-before-deploy";
 
 if (!process.env.DATABASE_URL) {
   console.warn("DATABASE_URL is not set. Configure a PostgreSQL database before running the app.");
+} else {
+  const maskedUrl = process.env.DATABASE_URL.replace(/:\/\/([^:]+):([^@]+)@/, "://$1:****@");
+  console.log(`DATABASE_URL: ${maskedUrl}`);
 }
 
 const pool = new Pool({
   connectionString: process.env.DATABASE_URL,
   ssl: process.env.DATABASE_URL && !process.env.DATABASE_URL.includes("localhost")
     ? { rejectUnauthorized: false }
-    : false
+    : false,
+  connectionTimeoutMillis: 10000
 });
 
 app.use(helmet({
@@ -97,43 +101,67 @@ async function query(text, params = []) {
 }
 
 async function initDb() {
-  await query(`
-    CREATE TABLE IF NOT EXISTS users (
-      id SERIAL PRIMARY KEY,
-      name VARCHAR(80) NOT NULL,
-      email VARCHAR(160) NOT NULL UNIQUE,
-      password_hash TEXT NOT NULL,
-      role VARCHAR(20) NOT NULL CHECK (role IN ('admin', 'member')),
-      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-    );
+  console.log("initDb: acquiring database connection...");
+  const client = await pool.connect();
+  console.log("initDb: connection acquired, running migrations...");
 
-    CREATE TABLE IF NOT EXISTS projects (
-      id SERIAL PRIMARY KEY,
-      name VARCHAR(120) NOT NULL,
-      description TEXT NOT NULL DEFAULT '',
-      owner_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-    );
+  try {
+    console.log("initDb: creating table 'users'...");
+    await client.query(`
+      CREATE TABLE IF NOT EXISTS users (
+        id SERIAL PRIMARY KEY,
+        name VARCHAR(80) NOT NULL,
+        email VARCHAR(160) NOT NULL UNIQUE,
+        password_hash TEXT NOT NULL,
+        role VARCHAR(20) NOT NULL CHECK (role IN ('admin', 'member')),
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      );
+    `);
+    console.log("initDb: table 'users' OK");
 
-    CREATE TABLE IF NOT EXISTS project_members (
-      project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
-      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-      PRIMARY KEY (project_id, user_id)
-    );
+    console.log("initDb: creating table 'projects'...");
+    await client.query(`
+      CREATE TABLE IF NOT EXISTS projects (
+        id SERIAL PRIMARY KEY,
+        name VARCHAR(120) NOT NULL,
+        description TEXT NOT NULL DEFAULT '',
+        owner_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      );
+    `);
+    console.log("initDb: table 'projects' OK");
 
-    CREATE TABLE IF NOT EXISTS tasks (
-      id SERIAL PRIMARY KEY,
-      title VARCHAR(160) NOT NULL,
-      description TEXT NOT NULL DEFAULT '',
-      project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
-      assignee_id INTEGER NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
-      created_by INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-      due_date DATE NOT NULL,
-      status VARCHAR(20) NOT NULL CHECK (status IN ('todo', 'in_progress', 'done')) DEFAULT 'todo',
-      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-    );
-  `);
+    console.log("initDb: creating table 'project_members'...");
+    await client.query(`
+      CREATE TABLE IF NOT EXISTS project_members (
+        project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+        user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        PRIMARY KEY (project_id, user_id)
+      );
+    `);
+    console.log("initDb: table 'project_members' OK");
+
+    console.log("initDb: creating table 'tasks'...");
+    await client.query(`
+      CREATE TABLE IF NOT EXISTS tasks (
+        id SERIAL PRIMARY KEY,
+        title VARCHAR(160) NOT NULL,
+        description TEXT NOT NULL DEFAULT '',
+        project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+        assignee_id INTEGER NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
+        created_by INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        due_date DATE NOT NULL,
+        status VARCHAR(20) NOT NULL CHECK (status IN ('todo', 'in_progress', 'done')) DEFAULT 'todo',
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      );
+    `);
+    console.log("initDb: table 'tasks' OK");
+
+    console.log("initDb: all migrations complete");
+  } finally {
+    client.release();
+  }
 }
 
 async function ensureProjectAccess(projectId, user) {
@@ -170,8 +198,10 @@ function requireAdmin(req, res, next) {
 }
 
 app.get("/api/health", asyncHandler(async (_req, res) => {
+  const start = Date.now();
   await query("SELECT 1");
-  res.json({ ok: true });
+  const latencyMs = Date.now() - start;
+  res.json({ ok: true, database: "connected", latencyMs });
 }));
 
 app.post("/api/auth/signup", asyncHandler(async (req, res) => {
@@ -407,9 +437,17 @@ app.use((error, _req, res, _next) => {
   return res.status(500).json({ message: "Something went wrong." });
 });
 
+console.log("Starting Team Task Manager...");
+console.log(`initDb: starting database initialization...`);
 initDb()
-  .then(() => app.listen(port, () => console.log(`Team Task Manager running on port ${port}`)))
+  .then(() => {
+    console.log("initDb: database initialization succeeded");
+    app.listen(port, () => console.log(`Team Task Manager running on port ${port}`));
+  })
   .catch((error) => {
-    console.error("Failed to initialize database", error);
+    console.error("initDb: database initialization FAILED");
+    console.error(`initDb: error message: ${error.message}`);
+    console.error(`initDb: error code: ${error.code ?? "N/A"}`);
+    console.error("initDb: full error:", error);
     process.exit(1);
   });
